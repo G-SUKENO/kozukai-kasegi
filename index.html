@@ -48,7 +48,7 @@
     }
     @media (min-width: 768px) {
       .title-bg {
-        background-position: center 30%;
+        background-position: center 16%;
         background-size: cover;
       }
     }
@@ -732,7 +732,7 @@
       ng() { this.tone(220, 0.14, "sawtooth"); }
     };
 
-    const SAVE_KEY = "kozukai_kasegi_ui_v48";
+    const SAVE_KEY = "kozukai_kasegi_ui_v50";
     const defaultSave = () => ({
       hasSave: false,
       lastScreen: "play",
@@ -758,6 +758,7 @@
     let awaitingNext = false;
     let justEndedComposition = false;
     let justJudgedAt = 0;
+    let isChangingGrade = false;
 
     const persist = () => {
       state.seEnabled = SE.enabled;
@@ -954,6 +955,7 @@
       state.qIndex = 1;
       state.hasSave = true;
       state.lastScreen = "grade";
+      isChangingGrade = false;
       persist();
       nameInput.blur();
       showScreen("grade", true);
@@ -968,6 +970,7 @@
 
     btnStartNewEl.addEventListener("click", () => {
       SE.ok();
+      isChangingGrade = false;
       state.hasSave = true;
       state.lastScreen = "name";
       persist();
@@ -1013,9 +1016,16 @@
         state.currentQuestion = pickQuestion(g);
         state.currentEnemy = pickEnemyFile();
         state.hasSave = true;
-        state.lastScreen = "intro";
-        persist();
-        startIntro();
+        if (isChangingGrade) {
+          isChangingGrade = false;
+          state.lastScreen = "play";
+          persist();
+          enterPlayScreen();
+        } else {
+          state.lastScreen = "intro";
+          persist();
+          startIntro();
+        }
       });
       gradeList.appendChild(btn);
     }
@@ -1056,8 +1066,7 @@
         SE.ok();
         state.solved += 1;
         state.streak += 1;
-        const bonus = state.streak >= 3 ? 1 : 0;
-        const gained = q.grade + bonus;
+        const gained = q.grade;
         state.points += gained;
         qSentenceEl.textContent = "せいかい！";
       } else {
@@ -1104,7 +1113,11 @@
     backdrop.addEventListener("click", e => { if (e.target === backdrop) backdrop.classList.remove("open"); });
 
     document.getElementById("btnChangeGrade").addEventListener("click", () => {
-      SE.tap(); backdrop.classList.remove("open"); BGM.play("bgm1", { loop: false, force: true }); showScreen("grade", true);
+      SE.tap();
+      isChangingGrade = true;
+      backdrop.classList.remove("open");
+      BGM.play("bgm1", { loop: false, force: true });
+      showScreen("grade", true);
     });
     document.getElementById("btnToggleBgm").addEventListener("click", () => {
       BGM.enabled = !BGM.enabled;
