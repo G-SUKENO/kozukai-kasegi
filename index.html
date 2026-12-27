@@ -237,13 +237,11 @@
       padding: 10px 14px;
       flex-shrink: 0;
     }
-    .q-sentence {
+    .q-sentence,
+    .q-box.is-judged .q-sentence {
       font-size: clamp(17px, 4.4vw, 22px);
       font-weight: 700;
       line-height: 1.5;
-    }
-    .q-box.is-judged .q-sentence {
-      font-size: clamp(18px, 4.8vw, 23px);
     }
     .target-kanji {
       display: inline-block;
@@ -264,7 +262,7 @@
       align-items: flex-end;
       justify-content: center;
       height: 184px;
-      margin-top: 6px;
+      margin-top: 0;
       overflow: hidden;
       padding: 4px 0 2px;
       background: transparent !important;
@@ -637,7 +635,7 @@
       ng() { this.tone(220, 0.14, "sawtooth"); }
     };
 
-    const SAVE_KEY = "kozukai_kasegi_ui_v41";
+    const SAVE_KEY = "kozukai_kasegi_ui_v42";
     const defaultSave = () => ({
       hasSave: false,
       lastScreen: "play",
