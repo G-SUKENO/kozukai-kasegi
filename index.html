@@ -34,18 +34,18 @@
       color: var(--fg);
     }
 
-    /* 出題画面の背景画像（不透明度40%・地面をモンスター足元へ寄せるため -16% シフト） */
+    /* 出題画面の背景画像（不透明度40%・地面ラインのズレを抑えた調整） */
     .play-bg {
       display: none;
       position: fixed;
       inset: 0;
       z-index: 0;
       pointer-events: none;
-      background-position: center 22%;
+      background-position: center 45%;
       background-size: cover;
       background-repeat: no-repeat;
-      transform: translateY(-16%) scale(1.18);
-      transform-origin: center top;
+      transform: translateY(-12%) scale(1.12);
+      transform-origin: center center;
       opacity: 0.4;
       transition: transform 0.14s ease;
     }
@@ -264,8 +264,8 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      height: 236px;
-      margin-top: 10px;
+      height: 224px;
+      margin-top: 8px;
       overflow: hidden;
       padding: 4px 0 2px;
       background: transparent !important;
@@ -297,7 +297,7 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
-      margin-top: 28px;
+      margin-top: 54px;
       padding: 12px 14px;
       border: var(--border);
       background: rgba(0, 0, 0, 0.72);
@@ -322,16 +322,16 @@
     .answer-field:focus,
     .answer-field:focus-visible { outline: none; border: none; }
 
-    /* キーボード表示時も IMG_0174.webp に近い比率を維持 */
+    /* キーボード表示時も比率を崩さず、入力スペースをやや下寄せに維持 */
     body.kb-open .play-bg {
-      transform: translateY(-16%) scale(1.18);
+      transform: translateY(-16%) scale(1.16);
     }
     body.kb-open .enemy-stage {
-      height: 156px;
+      height: 144px;
       margin-top: 6px;
     }
     body.kb-open .answer-wrap {
-      margin-top: 14px;
+      margin-top: 28px;
       padding: 10px 14px;
     }
     body.kb-open .answer-field {
@@ -656,7 +656,7 @@
       ng() { this.tone(220, 0.14, "sawtooth"); }
     };
 
-    const SAVE_KEY = "kozukai_kasegi_ui_v39";
+    const SAVE_KEY = "kozukai_kasegi_ui_v40";
     const defaultSave = () => ({
       hasSave: false,
       lastScreen: "play",
@@ -764,8 +764,10 @@
     const qSentenceEl = document.getElementById("qSentence");
 
     function unlockYomiInput() {
-      yomiInput.readOnly = false;
       yomiInput.disabled = false;
+      yomiInput.readOnly = false;
+      yomiInput.inputMode = "hiragana";
+      yomiInput.removeAttribute("aria-readonly");
     }
 
     function focusYomiInput() {
@@ -780,14 +782,33 @@
       setTimeout(lockScrollPosition, 220);
     }
 
-    yomiInput.addEventListener("pointerdown", () => {
-      if (awaitingNext) return;
+    function advanceToNextQuestion() {
+      if (performance.now() - justJudgedAt < 180) return;
+      SE.tap();
+      state.qIndex += 1;
+      renderQuestion(pickQuestion(state.grade), pickEnemyFile());
+      unlockYomiInput();
+      yomiInput.blur();
+      requestAnimationFrame(() => {
+        focusYomiInput();
+      });
+    }
+
+    yomiInput.addEventListener("pointerdown", e => {
       justEndedComposition = false;
+      if (awaitingNext) {
+        e.preventDefault();
+        advanceToNextQuestion();
+        return;
+      }
       unlockYomiInput();
     });
     yomiInput.addEventListener("focus", () => {
-      if (awaitingNext) return;
       justEndedComposition = false;
+      if (awaitingNext) {
+        advanceToNextQuestion();
+        return;
+      }
       unlockYomiInput();
       syncViewportForKeyboard();
       requestAnimationFrame(lockScrollPosition);
@@ -983,11 +1004,7 @@
       const q = state.currentQuestion;
       if (!q) return;
       if (awaitingNext) {
-        if (performance.now() - justJudgedAt < 180) return;
-        SE.tap();
-        state.qIndex += 1;
-        renderQuestion(pickQuestion(state.grade), pickEnemyFile());
-        focusYomiInput();
+        advanceToNextQuestion();
         return;
       }
       const ans = normalizeYomi(yomiInput.value);
