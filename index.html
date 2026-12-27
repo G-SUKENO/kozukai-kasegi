@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>KOZUKAI KASEGI</title>
+  <title>KOZUKAI QUEST</title>
   <style>
     :root {
       --bg: #000000;
@@ -31,6 +31,38 @@
     button, input, select, textarea {
       font-family: var(--font);
       color: var(--fg);
+    }
+
+    /* タイトル画面の背景画像（位置固定・上部優先・ゆっくりフェードイン） */
+    .title-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-position: center 22%;
+      background-size: cover;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 2.8s ease;
+    }
+    @media (min-width: 768px) {
+      .title-bg {
+        background-position: center 30%;
+        background-size: cover;
+      }
+    }
+    .title-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 38%, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.72) 100%),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.2) 45%, rgba(0, 0, 0, 0.78) 100%);
+    }
+    .title-bg.active { display: block; }
+    .title-bg.is-revealed {
+      opacity: 0.78;
     }
 
     /* 出題画面の背景画像（不透明度40%・常時固定） */
@@ -134,28 +166,46 @@
       text-align: center;
     }
 
-    /* タイトル */
+    /* タイトル（位置固定・ゆっくりフェードイン） */
     .title-screen { justify-content: center; gap: 96px; padding: 32px 0; }
     .title-logo {
       font-size: clamp(28px, 7.5vw, 44px);
       font-weight: 700;
       letter-spacing: 0.08em;
       text-align: center;
+      text-shadow: 0 0 24px rgba(34, 211, 238, 0.35), 0 4px 18px rgba(0, 0, 0, 0.9);
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .title-logo.is-visible {
+      opacity: 1;
     }
     .title-actions { display: flex; flex-direction: column; align-items: center; gap: 18px; }
     .title-action {
-      background: none;
+      background: transparent;
       border: none;
+      border-radius: 0;
       color: var(--fg);
       font-size: 22px;
       font-weight: 700;
       letter-spacing: 0.08em;
       min-height: 48px;
-      padding: 6px 20px;
+      padding: 6px 28px;
       cursor: pointer;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+      opacity: 0;
+      transition: opacity 1.8s ease;
     }
-    .title-action:disabled { opacity: 0.35; cursor: not-allowed; }
-    .title-action:active:not(:disabled) { opacity: 0.7; }
+    .title-action.is-visible {
+      opacity: 1;
+    }
+    .title-action:disabled,
+    .title-action.is-visible:disabled {
+      opacity: 0;
+      pointer-events: none;
+      cursor: default;
+    }
+    .title-action:active:not(:disabled) { opacity: 0.65; }
 
     /* イントロ（ページ番号なし） */
     .intro-screen { justify-content: center; position: relative; cursor: pointer; }
@@ -354,6 +404,7 @@
   </style>
 </head>
 <body>
+  <div class="title-bg active" id="titleBg" aria-hidden="true"></div>
   <div class="play-bg" id="playBg" aria-hidden="true"></div>
 
   <div class="app" id="app">
@@ -371,21 +422,14 @@
 
     <!-- 1. タイトル -->
     <section id="screen-title" class="screen title-screen active">
-      <div class="title-logo">KOZUKAI KASEGI</div>
+      <div class="title-logo" id="titleLogo">KOZUKAI QUEST</div>
       <div class="title-actions">
         <button class="title-action" id="btnStartNew" type="button">はじめから</button>
         <button class="title-action" id="btnContinue" type="button" disabled>つづきから</button>
       </div>
     </section>
 
-    <!-- 2. イントロ -->
-    <section id="screen-intro" class="screen intro-screen">
-      <div class="intro-stage">
-        <div class="intro-text" id="introText"></div>
-      </div>
-    </section>
-
-    <!-- 3. 名前決め -->
+    <!-- 2. 名前決め -->
     <section id="screen-name" class="screen name-screen">
       <div class="box prompt-box" id="namePrompt">なまえをきめてください。</div>
       <div class="name-center">
@@ -402,10 +446,17 @@
       </div>
     </section>
 
-    <!-- 4. 学年選択 -->
+    <!-- 3. 学年選択 -->
     <section id="screen-grade" class="screen">
       <div class="box prompt-box">がくねんをきめてください。</div>
       <div class="grade-list" id="gradeList"></div>
+    </section>
+
+    <!-- 4. イントロ -->
+    <section id="screen-intro" class="screen intro-screen">
+      <div class="intro-stage">
+        <div class="intro-text" id="introText"></div>
+      </div>
     </section>
 
     <!-- 5. 出題画面 -->
@@ -455,6 +506,7 @@
       dq2: ["./bgm/dq2.mp3", "./bgm/bgm2.mp3", `${BASE_DIR}bgm/dq2.mp3`, `${BASE_DIR}bgm/bgm2.mp3`],
       dq3: ["./bgm/dq3.mp3", "./bgm/bgm3.mp3", `${BASE_DIR}bgm/dq3.mp3`, `${BASE_DIR}bgm/bgm3.mp3`]
     };
+    const TITLE_BG_IMAGES = ["./images/title.jpg", `${BASE_DIR}images/title.jpg`];
     const BG_IMAGES = ["./images/img1.jpg", `${BASE_DIR}images/img1.jpg`];
 
     const ENEMY_IMAGES = [
@@ -500,6 +552,51 @@
       try {
         localStorage.setItem(key, JSON.stringify(val));
       } catch (e) {}
+    }
+
+    const titleBgEl = document.getElementById("titleBg");
+    const titleLogoEl = document.getElementById("titleLogo");
+    const btnStartNewEl = document.getElementById("btnStartNew");
+    const btnContinueEl = document.getElementById("btnContinue");
+    let titleAnimTimers = [];
+
+    function applyTitleBg(idx = 0) {
+      if (idx >= TITLE_BG_IMAGES.length) return;
+      const probe = new Image();
+      probe.onload = () => {
+        titleBgEl.style.backgroundImage = `url("${TITLE_BG_IMAGES[idx]}")`;
+        if (screens.title.classList.contains("active")) {
+          requestAnimationFrame(() => titleBgEl.classList.add("is-revealed"));
+        }
+      };
+      probe.onerror = () => applyTitleBg(idx + 1);
+      probe.src = TITLE_BG_IMAGES[idx];
+    }
+    applyTitleBg(0);
+
+    function resetTitleReveal() {
+      titleAnimTimers.forEach(t => clearTimeout(t));
+      titleAnimTimers = [];
+      titleBgEl.classList.remove("is-revealed");
+      titleLogoEl.classList.remove("is-visible");
+      btnStartNewEl.classList.remove("is-visible");
+      btnContinueEl.classList.remove("is-visible");
+    }
+
+    function playTitleReveal() {
+      resetTitleReveal();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          titleBgEl.classList.add("is-revealed");
+        });
+      });
+      titleAnimTimers.push(
+        setTimeout(() => titleLogoEl.classList.add("is-visible"), 1600),
+        setTimeout(() => btnStartNewEl.classList.add("is-visible"), 2900),
+        setTimeout(() => {
+          if (state.hasSave) btnContinueEl.classList.add("is-visible");
+        }, 3500)
+      );
     }
 
     const playBgEl = document.getElementById("playBg");
@@ -635,7 +732,7 @@
       ng() { this.tone(220, 0.14, "sawtooth"); }
     };
 
-    const SAVE_KEY = "kozukai_kasegi_ui_v42";
+    const SAVE_KEY = "kozukai_kasegi_ui_v48";
     const defaultSave = () => ({
       hasSave: false,
       lastScreen: "play",
@@ -669,14 +766,15 @@
       syncContinue();
     };
     const syncContinue = () => {
-      document.getElementById("btnContinue").disabled = !state.hasSave;
+      btnContinueEl.disabled = !state.hasSave;
+      if (!state.hasSave) btnContinueEl.classList.remove("is-visible");
     };
 
     const screens = {
       title: document.getElementById("screen-title"),
-      intro: document.getElementById("screen-intro"),
       name: document.getElementById("screen-name"),
       grade: document.getElementById("screen-grade"),
+      intro: document.getElementById("screen-intro"),
       play: document.getElementById("screen-play")
     };
 
@@ -695,7 +793,13 @@
       Object.values(screens).forEach(el => el.classList.remove("active"));
       screens[id].classList.add("active");
       document.getElementById("hud").classList.toggle("active", id === "play");
+      titleBgEl.classList.toggle("active", id === "title");
       playBgEl.classList.toggle("active", id === "play");
+      if (id === "title") {
+        playTitleReveal();
+      } else {
+        resetTitleReveal();
+      }
       updateHud();
       lockScrollPosition();
       if (saveLast && state.hasSave) {
@@ -753,7 +857,6 @@
       requestAnimationFrame(lockScrollPosition);
     }
 
-    // IMEを再起動せず、フォーカスを維持したまま次問へ進む
     function advanceToNextQuestion() {
       if (performance.now() - justJudgedAt < 180) return;
       SE.tap();
@@ -808,6 +911,14 @@
       renderIntroLine();
     }
 
+    function enterPlayScreen() {
+      BGM.stop();
+      BGM.play(getGradeBgmKey(state.grade), { loop: true, force: true });
+      renderQuestion(state.currentQuestion || pickQuestion(state.grade), state.currentEnemy);
+      showScreen("play", true);
+      focusYomiInput();
+    }
+
     function goToNameScreen() {
       clearTimeout(introTimer);
       nameInput.value = "";
@@ -821,7 +932,8 @@
       SE.tap();
       introIdx += 1;
       if (introIdx >= INTRO_LINES.length) {
-        goToNameScreen();
+        clearTimeout(introTimer);
+        enterPlayScreen();
       } else {
         renderIntroLine();
       }
@@ -854,15 +966,15 @@
       }
     });
 
-    document.getElementById("btnStartNew").addEventListener("click", () => {
+    btnStartNewEl.addEventListener("click", () => {
       SE.ok();
       state.hasSave = true;
-      state.lastScreen = "intro";
+      state.lastScreen = "name";
       persist();
-      startIntro();
+      goToNameScreen();
     });
 
-    document.getElementById("btnContinue").addEventListener("click", () => {
+    btnContinueEl.addEventListener("click", () => {
       if (!state.hasSave) return;
       SE.ok();
       const target = screens[state.lastScreen] ? state.lastScreen : "play";
@@ -882,10 +994,7 @@
         return;
       }
       if (target === "play") {
-        BGM.play(getGradeBgmKey(state.grade), { loop: true, force: true });
-        renderQuestion(state.currentQuestion || pickQuestion(state.grade), state.currentEnemy);
-        showScreen("play");
-        focusYomiInput();
+        enterPlayScreen();
         return;
       }
       showScreen(target);
@@ -904,13 +1013,9 @@
         state.currentQuestion = pickQuestion(g);
         state.currentEnemy = pickEnemyFile();
         state.hasSave = true;
-        state.lastScreen = "play";
+        state.lastScreen = "intro";
         persist();
-        BGM.stop();
-        BGM.play(getGradeBgmKey(g), { loop: true, force: true });
-        renderQuestion(state.currentQuestion, state.currentEnemy);
-        showScreen("play", true);
-        focusYomiInput();
+        startIntro();
       });
       gradeList.appendChild(btn);
     }
@@ -1030,6 +1135,9 @@
     syncViewportHeight();
     syncContinue();
     updateHud();
+    if (screens.title.classList.contains("active")) {
+      playTitleReveal();
+    }
   </script>
 </body>
 </html>
