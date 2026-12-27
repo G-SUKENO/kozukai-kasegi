@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>KOZUKAI KASEGI</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --fg: #ffffff;
+      --cyan: #22d3ee;
+      --border: 2px solid #ffffff;
+      --kb-offset: 0px;
+      --font: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font);
+    }
+
+    button, input, select, textarea {
+      font-family: var(--font);
+      color: var(--fg);
+    }
+
+    /* 出題画面の背景画像（不透明度40%） */
+    .play-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-position: center;
+      background-size: cover;
+      background-repeat: no-repeat;
+      opacity: 0.4;
+    }
+    .play-bg.active { display: block; }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      min-height: 100dvh;
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: max(10px, env(safe-area-inset-top)) 16px calc(max(16px, env(safe-area-inset-bottom)) + var(--kb-offset));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: padding-bottom 0.14s ease;
+    }
+
+    /* HUD（ラベルなし・実際のなまえとポイント数のみ表示） */
+    .hud {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+    }
+    .hud.active { display: flex; }
+
+    .hud-box {
+      flex: 1;
+      min-height: 46px;
+      border: var(--border);
+      background: rgba(0, 0, 0, 0.72);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .hud-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .menu-btn {
+      width: 48px;
+      height: 48px;
+      background: rgba(0, 0, 0, 0.72);
+      color: var(--fg);
+      border: 1.5px solid transparent;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .menu-btn:active { border-color: var(--fg); }
+    .hamburger { display: flex; flex-direction: column; gap: 6px; width: 26px; }
+    .hamburger span { display: block; height: 2px; background: var(--fg); }
+
+    /* 画面共通 */
+    .screen {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .screen.active { display: flex; }
+
+    .box {
+      border: var(--border);
+      background: rgba(0, 0, 0, 0.72);
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    /* タイトル */
+    .title-screen { justify-content: center; gap: 96px; padding: 32px 0; }
+    .title-logo {
+      font-size: clamp(28px, 7.5vw, 44px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-align: center;
+    }
+    .title-actions { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .title-action {
+      background: none;
+      border: none;
+      color: var(--fg);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      min-height: 48px;
+      padding: 6px 20px;
+      cursor: pointer;
+    }
+    .title-action:disabled { opacity: 0.35; cursor: not-allowed; }
+    .title-action:active:not(:disabled) { opacity: 0.7; }
+
+    /* イントロ（ページ番号なし） */
+    .intro-screen { justify-content: center; position: relative; cursor: pointer; }
+    .intro-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 12px;
+    }
+    .intro-text {
+      font-size: clamp(22px, 5.6vw, 28px);
+      font-weight: 700;
+      line-height: 1.75;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.55s ease, transform 0.55s ease;
+    }
+    .intro-text.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* 名前決め */
+    .name-screen { justify-content: flex-start; gap: 18px; padding-top: 8px; }
+    .prompt-box { min-height: 136px; font-size: 20px; font-weight: 700; }
+    .name-center {
+      flex: 1;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      width: 100%;
+      padding-top: 116px;
+    }
+    .field-box {
+      width: 100%;
+      min-height: 76px;
+      background: transparent;
+      color: var(--fg);
+      border: none;
+      border-radius: 0;
+      padding: 6px 16px;
+      font-size: clamp(32px, 9.5vw, 48px);
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 0.2em;
+      caret-color: var(--fg);
+    }
+    .field-box:focus,
+    .field-box:focus-visible { outline: none; border: none; }
+
+    /* 学年選択 */
+    .grade-list { display: flex; flex-direction: column; gap: 12px; flex: 1; justify-content: center; }
+    .grade-btn {
+      width: 100%;
+      min-height: 64px;
+      background: var(--bg);
+      color: var(--fg);
+      border: var(--border);
+      font-size: 21px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      cursor: pointer;
+    }
+    .grade-btn span:last-child { font-size: 14px; color: var(--fg); }
+    .grade-btn:active { opacity: 0.7; }
+
+    /* 出題画面（ボタンなし・Returnで判定→次へ） */
+    .play-screen { justify-content: flex-start; gap: 12px; }
+    .play-main { display: flex; flex-direction: column; gap: 12px; }
+    .q-box {
+      position: relative;
+      z-index: 3;
+      min-height: 132px;
+      padding: 18px 16px;
+    }
+    .q-sentence {
+      font-size: clamp(17px, 4.4vw, 22px);
+      font-weight: 700;
+      line-height: 1.85;
+    }
+    .q-box.is-judged .q-sentence {
+      font-size: clamp(18px, 4.7vw, 23px);
+    }
+    .target-kanji {
+      display: inline-block;
+      color: var(--cyan);
+      font-size: 1.48em;
+      font-weight: 700;
+      line-height: 1;
+      margin: 0 0.34em;
+      padding: 0.04em 0.14em;
+      vertical-align: -0.08em;
+    }
+
+    /* 問題ボックスと回答入力欄のあいだの敵画像エリア（固定高で位置ズレ防止・常に透過） */
+    .enemy-stage {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 184px;
+      margin-top: 24px;
+      overflow: hidden;
+      padding: 8px 0;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    .enemy-img {
+      display: none;
+      width: auto;
+      height: 100%;
+      max-width: 84vw;
+      object-fit: contain;
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      filter: none;
+    }
+    .enemy-img.visible,
+    .enemy-img.visible:hover,
+    .enemy-img.visible:focus {
+      display: block;
+      background: transparent !important;
+      border: none !important;
+    }
+
+    .answer-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: var(--border);
+      background: rgba(0, 0, 0, 0.72);
+    }
+    .answer-field {
+      width: 100%;
+      min-height: 64px;
+      background: transparent;
+      color: var(--fg);
+      border: none;
+      border-radius: 0;
+      padding: 4px 16px;
+      font-size: clamp(26px, 7.5vw, 36px);
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 0.16em;
+      caret-color: var(--fg);
+    }
+    .answer-field:focus,
+    .answer-field:focus-visible { outline: none; border: none; }
+
+    .btn {
+      min-height: 50px;
+      background: rgba(0, 0, 0, 0.8);
+      color: var(--fg);
+      border: var(--border);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:active { opacity: 0.7; }
+
+    /* メニューシート */
+    .drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 40;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 100%;
+      max-width: 520px;
+      border: var(--border);
+      background: var(--bg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer-title { font-size: 14px; font-weight: 700; color: var(--fg); text-align: center; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="play-bg" id="playBg" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="hud" id="hud">
+      <div class="hud-box">
+        <span class="hud-val" id="hudName">-</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-val" id="hudPoints">0 pt</span>
+      </div>
+      <button class="menu-btn" id="btnMenu" type="button" aria-label="メニュー">
+        <div class="hamburger"><span></span><span></span><span></span></div>
+      </button>
+    </header>
+
+    <!-- 1. タイトル -->
+    <section id="screen-title" class="screen title-screen active">
+      <div class="title-logo">KOZUKAI KASEGI</div>
+      <div class="title-actions">
+        <button class="title-action" id="btnStartNew" type="button">はじめから</button>
+        <button class="title-action" id="btnContinue" type="button" disabled>つづきから</button>
+      </div>
+    </section>
+
+    <!-- 2. イントロ -->
+    <section id="screen-intro" class="screen intro-screen">
+      <div class="intro-stage">
+        <div class="intro-text" id="introText"></div>
+      </div>
+    </section>
+
+    <!-- 3. 名前決め -->
+    <section id="screen-name" class="screen name-screen">
+      <div class="box prompt-box" id="namePrompt">なまえをきめてください。</div>
+      <div class="name-center">
+        <input
+          class="field-box"
+          id="nameInput"
+          type="text"
+          maxlength="5"
+          lang="ja"
+          autocomplete="off"
+          autocapitalize="off"
+          enterkeyhint="done"
+        />
+      </div>
+    </section>
+
+    <!-- 4. 学年選択 -->
+    <section id="screen-grade" class="screen">
+      <div class="box prompt-box">がくねんをきめてください。</div>
+      <div class="grade-list" id="gradeList"></div>
+    </section>
+
+    <!-- 5. 出題画面 -->
+    <section id="screen-play" class="screen play-screen">
+      <div class="play-main">
+        <div class="box q-box" id="qBox">
+          <div class="q-sentence" id="qSentence"></div>
+        </div>
+        <div class="enemy-stage" id="enemyStage">
+          <img class="enemy-img" id="enemyImg" alt="" />
+        </div>
+        <div class="answer-wrap">
+          <input
+            class="answer-field"
+            id="yomiInput"
+            type="text"
+            inputmode="hiragana"
+            lang="ja"
+            autocomplete="off"
+            autocapitalize="off"
+            enterkeyhint="done"
+          />
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- メニュー -->
+  <div class="drawer-backdrop" id="drawerBackdrop">
+    <div class="drawer">
+      <div class="drawer-title" id="drawerStats"></div>
+      <button class="btn" id="btnChangeGrade" type="button">学年をかえる</button>
+      <button class="btn" id="btnToggleBgm" type="button">BGM: ON</button>
+      <button class="btn" id="btnToggleSe" type="button">SE: ON</button>
+      <button class="btn" id="btnResetPts" type="button">ポイントをリセット</button>
+      <button class="btn" id="btnGoTitle" type="button">タイトルへ</button>
+      <button class="btn" id="btnCloseDrawer" type="button">とじる</button>
+    </div>
+  </div>
+
+  <script>
+    // 相対パス優先（GitHub Pages / サーバー配信向け。ローカルMac用パスはフォールバック）
+    const BASE_DIR = "/Users/admin/Desktop/kozukaikasegi/";
+    const BGM_TRACKS = {
+      bgm0: ["./bgm/bgm-0.mp3", `${BASE_DIR}bgm/bgm-0.mp3`],
+      bgm1: ["./bgm/bgm-1.mp3", `${BASE_DIR}bgm/bgm-1.mp3`],
+      dq1: ["./bgm/dq1.mp3", `${BASE_DIR}bgm/dq1.mp3`],
+      dq2: ["./bgm/dq2.mp3", "./bgm/bgm2.mp3", `${BASE_DIR}bgm/dq2.mp3`, `${BASE_DIR}bgm/bgm2.mp3`],
+      dq3: ["./bgm/dq3.mp3", "./bgm/bgm3.mp3", `${BASE_DIR}bgm/dq3.mp3`, `${BASE_DIR}bgm/bgm3.mp3`]
+    };
+    const BG_IMAGES = ["./images/img1.jpg", `${BASE_DIR}images/img1.jpg`];
+
+    const ENEMY_IMAGES = [
+      "enm1.png",
+      "enm2.png",
+      "enm3.png"
+    ];
+
+    const INTRO_LINES = [
+      "これは、",
+      "おこづかいをかせぐゲームだ。",
+      "かんじの「よみ」をこたえて、こづかいポイントをもらおう。",
+      "こづかいポイントがもらえる。",
+      "ためたポイントは、",
+      "おとなのひとが、",
+      "お金にかえてくれる。",
+      "うえのがくねんのもんだいは、",
+      "ポイントがたくさんもらえる。",
+      "さあ、しっかりかせごう。"
+    ];
+
+    const QUESTIONS = [
+      { grade: 1, kanji: "川", yomi: "かわ", sentence: "おじいさんが{川}でおぼれる" },
+      { grade: 1, kanji: "山", yomi: "やま", sentence: "あさの{山}が きれいに みえる。" },
+      { grade: 1, kanji: "空", yomi: "そら", sentence: "おおきな{空}に とりが とぶ。" },
+      { grade: 2, kanji: "曜", yomi: "よう", sentence: "つぎの にち{曜}びは こうえんへ いく。" },
+      { grade: 2, kanji: "帰", yomi: "かえ", sentence: "はやめに いえへ{帰}ろう。" },
+      { grade: 3, kanji: "泳", yomi: "およ", sentence: "ぷーるで 25めーとる{泳}いだ。" },
+      { grade: 3, kanji: "勉", yomi: "べん", sentence: "{勉}きょうの あとに おやつを たべる。" },
+      { grade: 4, kanji: "賞", yomi: "しょう", sentence: "さくぶんが ゆうしゅう{賞}に えらばれた。" },
+      { grade: 5, kanji: "護", yomi: "まも", sentence: "しぜんの いきものを{護}る かつどうを した。" },
+      { grade: 6, kanji: "創", yomi: "つく", sentence: "あたらしい あそびを{創}りだした。" }
+    ];
+
+    function safeGetStorage(key) {
+      try {
+        return JSON.parse(localStorage.getItem(key) || "{}");
+      } catch (e) {
+        return {};
+      }
+    }
+    function safeSetStorage(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    const playBgEl = document.getElementById("playBg");
+    function applyPlayBg(idx = 0) {
+      if (idx >= BG_IMAGES.length) return;
+      const probe = new Image();
+      probe.onload = () => { playBgEl.style.backgroundImage = `url("${BG_IMAGES[idx]}")`; };
+      probe.onerror = () => applyPlayBg(idx + 1);
+      probe.src = BG_IMAGES[idx];
+    }
+    applyPlayBg(0);
+
+    const enemyImgEl = document.getElementById("enemyImg");
+    let recentEnemies = [];
+
+    function pickEnemyFile() {
+      if (!ENEMY_IMAGES.length) return null;
+      const candidates = ENEMY_IMAGES.filter(name => !recentEnemies.includes(name));
+      const pool = candidates.length ? candidates : ENEMY_IMAGES;
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      recentEnemies = [...recentEnemies.slice(-Math.max(0, Math.floor(ENEMY_IMAGES.length / 2))), chosen];
+      return chosen;
+    }
+
+    function applyEnemyImage(filename) {
+      if (!filename) {
+        enemyImgEl.classList.remove("visible");
+        enemyImgEl.removeAttribute("src");
+        return;
+      }
+      const candidates = [`./enemy/${filename}`, `${BASE_DIR}enemy/${filename}`];
+      const tryLoad = idx => {
+        if (idx >= candidates.length) {
+          enemyImgEl.classList.remove("visible");
+          enemyImgEl.removeAttribute("src");
+          return;
+        }
+        enemyImgEl.onerror = () => {
+          enemyImgEl.onerror = null;
+          tryLoad(idx + 1);
+        };
+        enemyImgEl.onload = () => {
+          enemyImgEl.classList.add("visible");
+        };
+        enemyImgEl.src = candidates[idx];
+      };
+      tryLoad(0);
+    }
+
+    const getGradeBgmKey = grade => {
+      const g = Number(grade);
+      if (g === 2) return "dq2";
+      if (g === 3) return "dq3";
+      return "dq1";
+    };
+
+    const BGM = {
+      audio: new Audio(),
+      currentKey: null,
+      enabled: true,
+      pendingKey: null,
+      pendingLoop: false,
+      play(key, { loop = false, force = false } = {}) {
+        this.pendingKey = key;
+        this.pendingLoop = loop;
+        if (!this.enabled) {
+          this.stop();
+          return;
+        }
+        if (!force && this.currentKey === key && !this.audio.paused) {
+          this.audio.loop = loop;
+          return;
+        }
+        try {
+          this.audio.pause();
+          this.audio.onerror = null;
+          const candidates = BGM_TRACKS[key] || [];
+          this.currentKey = key;
+          this.audio.loop = loop;
+          this.audio.volume = 0.55;
+          this._trySources(candidates, 0);
+        } catch (e) {}
+      },
+      _trySources(list, idx) {
+        if (idx >= list.length || !this.enabled) return;
+        this.audio.onerror = () => {
+          this.audio.onerror = null;
+          this._trySources(list, idx + 1);
+        };
+        this.audio.src = list[idx];
+        this.audio.currentTime = 0;
+        const p = this.audio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      },
+      retryPending() {
+        if (this.enabled && this.pendingKey && this.audio.paused) {
+          this.play(this.pendingKey, { loop: this.pendingLoop, force: true });
+        }
+      },
+      stop() {
+        this.currentKey = null;
+        try {
+          this.audio.onerror = null;
+          this.audio.pause();
+          this.audio.removeAttribute("src");
+          this.audio.load();
+        } catch (e) {}
+      }
+    };
+
+    const SE = {
+      ctx: null, enabled: true,
+      tone(freq, dur = 0.06, type = "square", delay = 0) {
+        if (!this.enabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!this.ctx) this.ctx = new AudioCtx();
+          if (this.ctx.state === "suspended" && typeof this.ctx.resume === "function") {
+            this.ctx.resume().catch(() => {});
+          }
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+          osc.type = type; osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(now); osc.stop(now + dur + 0.01);
+        } catch (e) {}
+      },
+      tap() { this.tone(880, 0.045); },
+      ok() { this.tone(1046, 0.05); this.tone(1318, 0.08, "square", 0.05); },
+      ng() { this.tone(220, 0.14, "sawtooth"); }
+    };
+
+    const SAVE_KEY = "kozukai_kasegi_ui_v35";
+    const defaultSave = () => ({
+      hasSave: false,
+      lastScreen: "play",
+      name: "",
+      grade: 1,
+      points: 0,
+      solved: 0,
+      streak: 0,
+      qIndex: 1,
+      recentKanji: [],
+      currentQuestion: null,
+      currentEnemy: null,
+      seEnabled: true,
+      bgmEnabled: true
+    });
+
+    let state = { ...defaultSave(), ...safeGetStorage(SAVE_KEY) };
+    SE.enabled = state.seEnabled !== false;
+    BGM.enabled = state.bgmEnabled !== false;
+
+    let introIdx = 0;
+    let introTimer = null;
+    let awaitingNext = false;
+    let justEndedComposition = false;
+    let justJudgedAt = 0;
+
+    const persist = () => {
+      state.seEnabled = SE.enabled;
+      state.bgmEnabled = BGM.enabled;
+      safeSetStorage(SAVE_KEY, state);
+      syncContinue();
+    };
+    const syncContinue = () => {
+      document.getElementById("btnContinue").disabled = !state.hasSave;
+    };
+
+    const screens = {
+      title: document.getElementById("screen-title"),
+      intro: document.getElementById("screen-intro"),
+      name: document.getElementById("screen-name"),
+      grade: document.getElementById("screen-grade"),
+      play: document.getElementById("screen-play")
+    };
+
+    function showScreen(id, saveLast = false) {
+      Object.values(screens).forEach(el => el.classList.remove("active"));
+      screens[id].classList.add("active");
+      document.getElementById("hud").classList.toggle("active", id === "play");
+      playBgEl.classList.toggle("active", id === "play");
+      updateHud();
+      if (saveLast && state.hasSave) {
+        state.lastScreen = id;
+        persist();
+      }
+    }
+
+    function updateHud() {
+      document.getElementById("hudName").textContent = state.name || "-";
+      document.getElementById("hudPoints").textContent = `${state.points} pt`;
+      document.getElementById("btnToggleBgm").textContent = `BGM: ${BGM.enabled ? "ON" : "OFF"}`;
+      document.getElementById("btnToggleSe").textContent = `SE: ${SE.enabled ? "ON" : "OFF"}`;
+      document.getElementById("drawerStats").textContent =
+        `${state.name || "ゲスト"} / ${state.grade}ねんせい / ${state.points} pt`;
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => {
+        const vv = window.visualViewport;
+        const diff = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+        document.documentElement.style.setProperty("--kb-offset", `${Math.round(diff)}px`);
+      });
+    }
+
+    document.addEventListener("pointerdown", () => BGM.retryPending(), { passive: true });
+
+    const nameInput = document.getElementById("nameInput");
+    const yomiInput = document.getElementById("yomiInput");
+    const qBoxEl = document.getElementById("qBox");
+    const qSentenceEl = document.getElementById("qSentence");
+
+    function focusYomiInput() {
+      try {
+        yomiInput.focus({ preventScroll: true });
+      } catch {
+        yomiInput.focus();
+      }
+    }
+
+    const introTextEl = document.getElementById("introText");
+    function renderIntroLine() {
+      clearTimeout(introTimer);
+      introTextEl.classList.remove("is-visible");
+      introTextEl.textContent = INTRO_LINES[introIdx];
+      introTimer = setTimeout(() => {
+        requestAnimationFrame(() => introTextEl.classList.add("is-visible"));
+      }, 40);
+    }
+
+    function startIntro() {
+      introIdx = 0;
+      showScreen("intro", true);
+      BGM.play("bgm0", { loop: true, force: true });
+      renderIntroLine();
+    }
+
+    function goToNameScreen() {
+      clearTimeout(introTimer);
+      nameInput.value = "";
+      document.getElementById("namePrompt").textContent = "なまえをきめてください。";
+      showScreen("name", true);
+      BGM.play("bgm1", { loop: false, force: true });
+      nameInput.focus({ preventScroll: true });
+    }
+
+    document.getElementById("screen-intro").addEventListener("click", () => {
+      SE.tap();
+      introIdx += 1;
+      if (introIdx >= INTRO_LINES.length) {
+        goToNameScreen();
+      } else {
+        renderIntroLine();
+      }
+    });
+
+    function commitName() {
+      const val = nameInput.value.trim();
+      if (!val) {
+        SE.ng();
+        document.getElementById("namePrompt").textContent = "なまえをいれてください。";
+        return;
+      }
+      SE.ok();
+      state.name = val;
+      state.points = 0;
+      state.solved = 0;
+      state.streak = 0;
+      state.qIndex = 1;
+      state.hasSave = true;
+      state.lastScreen = "grade";
+      persist();
+      nameInput.blur();
+      showScreen("grade", true);
+    }
+
+    nameInput.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        commitName();
+      }
+    });
+
+    document.getElementById("btnStartNew").addEventListener("click", () => {
+      SE.ok();
+      state.hasSave = true;
+      state.lastScreen = "intro";
+      persist();
+      startIntro();
+    });
+
+    document.getElementById("btnContinue").addEventListener("click", () => {
+      if (!state.hasSave) return;
+      SE.ok();
+      const target = screens[state.lastScreen] ? state.lastScreen : "play";
+      if (target === "intro") {
+        startIntro();
+        return;
+      }
+      if (target === "name") {
+        BGM.play("bgm1", { loop: false, force: true });
+        showScreen("name");
+        nameInput.focus({ preventScroll: true });
+        return;
+      }
+      if (target === "grade") {
+        BGM.play("bgm1", { loop: false, force: true });
+        showScreen("grade");
+        return;
+      }
+      if (target === "play") {
+        BGM.play(getGradeBgmKey(state.grade), { loop: true, force: true });
+        renderQuestion(state.currentQuestion || pickQuestion(state.grade), state.currentEnemy);
+        showScreen("play");
+        focusYomiInput();
+        return;
+      }
+      showScreen(target);
+    });
+
+    const gradeList = document.getElementById("gradeList");
+    for (let g = 1; g <= 6; g++) {
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "grade-btn";
+      btn.innerHTML = `<span>${g}ねんせい</span><span>+${g} pt</span>`;
+      btn.addEventListener("click", () => {
+        SE.ok();
+        state.grade = g;
+        state.qIndex = 1;
+        state.recentKanji = [];
+        state.currentQuestion = pickQuestion(g);
+        state.currentEnemy = pickEnemyFile();
+        state.hasSave = true;
+        state.lastScreen = "play";
+        persist();
+        BGM.stop();
+        BGM.play(getGradeBgmKey(g), { loop: true, force: true });
+        renderQuestion(state.currentQuestion, state.currentEnemy);
+        showScreen("play", true);
+        focusYomiInput();
+      });
+      gradeList.appendChild(btn);
+    }
+
+    function normalizeYomi(str) {
+      return str
+        .normalize("NFKC")
+        .trim()
+        .replace(/[\u30A1-\u30F6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+        .replace(/[\s\u3000]/g, "");
+    }
+
+    function pickQuestion(grade) {
+      const pool = QUESTIONS.filter(q => q.grade === grade);
+      const candidates = (pool.length ? pool : QUESTIONS).filter(q => !state.recentKanji.includes(q.kanji));
+      const list = candidates.length ? candidates : (pool.length ? pool : QUESTIONS);
+      const chosen = list[Math.floor(Math.random() * list.length)];
+      state.recentKanji = [...state.recentKanji.slice(-3), chosen.kanji];
+      return chosen;
+    }
+
+    function renderQuestion(q, enemyFile = null) {
+      state.currentQuestion = q;
+      state.currentEnemy = enemyFile || pickEnemyFile();
+      persist();
+      awaitingNext = false;
+      qBoxEl.classList.remove("is-judged");
+      yomiInput.readOnly = false;
+      yomiInput.value = "";
+      qSentenceEl.innerHTML =
+        q.sentence.replace(`{${q.kanji}}`, `<span class="target-kanji">${q.kanji}</span>`);
+      applyEnemyImage(state.currentEnemy);
+    }
+
+    function finishRound(isCorrect, q) {
+      if (isCorrect) {
+        SE.ok();
+        state.solved += 1;
+        state.streak += 1;
+        const bonus = state.streak >= 3 ? 1 : 0;
+        const gained = q.grade + bonus;
+        state.points += gained;
+        qSentenceEl.textContent = "せいかい！";
+      } else {
+        SE.ng();
+        state.streak = 0;
+        qSentenceEl.innerHTML = `ざんねん！せいかいは「<span class="target-kanji">${q.yomi}</span>」だ！`;
+      }
+      qBoxEl.classList.add("is-judged");
+      awaitingNext = true;
+      justJudgedAt = performance.now();
+      yomiInput.readOnly = true;
+      persist();
+      updateHud();
+    }
+
+    function handleReturn() {
+      const q = state.currentQuestion;
+      if (!q) return;
+      if (awaitingNext) {
+        if (performance.now() - justJudgedAt < 180) return;
+        SE.tap();
+        state.qIndex += 1;
+        renderQuestion(pickQuestion(state.grade), pickEnemyFile());
+        focusYomiInput();
+        return;
+      }
+      const ans = normalizeYomi(yomiInput.value);
+      finishRound(Boolean(ans) && ans === normalizeYomi(q.yomi), q);
+    }
+
+    yomiInput.addEventListener("compositionend", () => {
+      justEndedComposition = true;
+      setTimeout(() => { justEndedComposition = false; }, 120);
+    });
+
+    document.addEventListener("keydown", e => {
+      if (!screens.play.classList.contains("active")) return;
+      if (document.getElementById("drawerBackdrop").classList.contains("open")) return;
+      if (e.key !== "Enter" || e.isComposing || e.repeat || justEndedComposition) return;
+      if (e.target !== yomiInput && !awaitingNext) return;
+      e.preventDefault();
+      handleReturn();
+    });
+
+    const backdrop = document.getElementById("drawerBackdrop");
+    document.getElementById("btnMenu").addEventListener("click", () => { SE.tap(); updateHud(); backdrop.classList.add("open"); });
+    document.getElementById("btnCloseDrawer").addEventListener("click", () => { SE.tap(); backdrop.classList.remove("open"); });
+    backdrop.addEventListener("click", e => { if (e.target === backdrop) backdrop.classList.remove("open"); });
+
+    document.getElementById("btnChangeGrade").addEventListener("click", () => {
+      SE.tap(); backdrop.classList.remove("open"); BGM.play("bgm1", { loop: false, force: true }); showScreen("grade", true);
+    });
+    document.getElementById("btnToggleBgm").addEventListener("click", () => {
+      BGM.enabled = !BGM.enabled;
+      if (BGM.enabled) {
+        SE.tap();
+        BGM.retryPending();
+      } else {
+        BGM.stop();
+      }
+      persist();
+      updateHud();
+    });
+    document.getElementById("btnToggleSe").addEventListener("click", () => {
+      SE.enabled = !SE.enabled;
+      if (SE.enabled) SE.tap();
+      persist();
+      updateHud();
+    });
+    document.getElementById("btnResetPts").addEventListener("click", () => {
+      SE.tap();
+      state.points = 0; state.streak = 0;
+      persist(); updateHud(); backdrop.classList.remove("open");
+    });
+    document.getElementById("btnGoTitle").addEventListener("click", () => {
+      SE.tap(); backdrop.classList.remove("open"); BGM.stop(); showScreen("title");
+    });
+
+    syncContinue();
+    updateHud();
+  </script>
+</body>
+</html>
