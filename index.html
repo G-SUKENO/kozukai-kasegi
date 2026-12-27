@@ -20,7 +20,10 @@
     html, body {
       margin: 0;
       padding: 0;
-      min-height: 100dvh;
+      height: var(--vp-height);
+      min-height: var(--vp-height);
+      overflow: hidden;
+      overscroll-behavior: none;
       background: var(--bg);
       color: var(--fg);
       font-family: var(--font);
@@ -51,14 +54,16 @@
     .app {
       position: relative;
       z-index: 1;
+      height: var(--vp-height);
       min-height: var(--vp-height);
       width: 100%;
       max-width: 520px;
       margin: 0 auto;
-      padding: max(8px, env(safe-area-inset-top)) 14px calc(max(12px, env(safe-area-inset-bottom)) + var(--kb-offset));
+      padding: max(8px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       gap: 10px;
+      overflow: hidden;
       transition: padding-bottom 0.14s ease;
     }
 
@@ -115,6 +120,7 @@
       flex-direction: column;
       justify-content: space-between;
       gap: 12px;
+      min-height: 0;
     }
     .screen.active { display: flex; }
 
@@ -224,7 +230,7 @@
 
     /* 出題画面（ボタンなし・Returnで判定→次へ） */
     .play-screen { justify-content: flex-start; gap: 10px; }
-    .play-main { display: flex; flex-direction: column; gap: 10px; }
+    .play-main { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .q-box {
       position: relative;
       z-index: 3;
@@ -258,7 +264,7 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      height: 256px;
+      height: 236px;
       margin-top: 10px;
       overflow: hidden;
       padding: 4px 0 2px;
@@ -291,12 +297,12 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
-      margin-top: 56px;
+      margin-top: 28px;
       padding: 12px 14px;
       border: var(--border);
       background: rgba(0, 0, 0, 0.72);
       flex-shrink: 0;
-      transition: margin-top 0.14s ease;
+      transition: margin-top 0.14s ease, padding 0.14s ease;
     }
     .answer-field {
       width: 100%;
@@ -316,20 +322,20 @@
     .answer-field:focus,
     .answer-field:focus-visible { outline: none; border: none; }
 
-    /* キーボード表示時は敵画像を縮めてHUD・問題文・入力欄を常時可視化 */
+    /* キーボード表示時も IMG_0174.webp に近い比率を維持 */
     body.kb-open .play-bg {
-      transform: translateY(-22%) scale(1.24);
+      transform: translateY(-16%) scale(1.18);
     }
     body.kb-open .enemy-stage {
-      height: 128px;
-      margin-top: 4px;
+      height: 156px;
+      margin-top: 6px;
     }
     body.kb-open .answer-wrap {
-      margin-top: 8px;
-      padding: 8px 12px;
+      margin-top: 14px;
+      padding: 10px 14px;
     }
     body.kb-open .answer-field {
-      min-height: 44px;
+      min-height: 46px;
     }
 
     .btn {
@@ -650,7 +656,7 @@
       ng() { this.tone(220, 0.14, "sawtooth"); }
     };
 
-    const SAVE_KEY = "kozukai_kasegi_ui_v38";
+    const SAVE_KEY = "kozukai_kasegi_ui_v39";
     const defaultSave = () => ({
       hasSave: false,
       lastScreen: "play",
@@ -695,12 +701,22 @@
       play: document.getElementById("screen-play")
     };
 
+    const appEl = document.getElementById("app");
+
+    function lockScrollPosition() {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      if (appEl) appEl.scrollTop = 0;
+    }
+
     function showScreen(id, saveLast = false) {
       Object.values(screens).forEach(el => el.classList.remove("active"));
       screens[id].classList.add("active");
       document.getElementById("hud").classList.toggle("active", id === "play");
       playBgEl.classList.toggle("active", id === "play");
       updateHud();
+      lockScrollPosition();
       if (saveLast && state.hasSave) {
         state.lastScreen = id;
         persist();
@@ -724,14 +740,20 @@
       document.body.classList.toggle("kb-open", isKbOpen);
       document.documentElement.style.setProperty("--kb-offset", `${kbHeight}px`);
       document.documentElement.style.setProperty("--vp-height", `${Math.round(vv.height)}px`);
-      if (isKbOpen && screens.play.classList.contains("active")) {
-        window.scrollTo(0, 0);
+      if (screens.play.classList.contains("active")) {
+        lockScrollPosition();
       }
     }
 
     if (window.visualViewport) {
-      window.visualViewport.addEventListener("resize", syncViewportForKeyboard);
-      window.visualViewport.addEventListener("scroll", syncViewportForKeyboard);
+      window.visualViewport.addEventListener("resize", () => {
+        syncViewportForKeyboard();
+        requestAnimationFrame(lockScrollPosition);
+      });
+      window.visualViewport.addEventListener("scroll", () => {
+        syncViewportForKeyboard();
+        lockScrollPosition();
+      });
     }
 
     document.addEventListener("pointerdown", () => BGM.retryPending(), { passive: true });
@@ -753,6 +775,9 @@
       } catch {
         yomiInput.focus();
       }
+      requestAnimationFrame(lockScrollPosition);
+      setTimeout(lockScrollPosition, 80);
+      setTimeout(lockScrollPosition, 220);
     }
 
     yomiInput.addEventListener("pointerdown", () => {
@@ -765,12 +790,16 @@
       justEndedComposition = false;
       unlockYomiInput();
       syncViewportForKeyboard();
+      requestAnimationFrame(lockScrollPosition);
+      setTimeout(lockScrollPosition, 80);
+      setTimeout(lockScrollPosition, 220);
     });
     yomiInput.addEventListener("blur", () => {
       justEndedComposition = false;
       if (!awaitingNext) {
         unlockYomiInput();
       }
+      requestAnimationFrame(lockScrollPosition);
     });
 
     const introTextEl = document.getElementById("introText");
@@ -1013,6 +1042,7 @@
       SE.tap(); backdrop.classList.remove("open"); BGM.stop(); showScreen("title");
     });
 
+    syncViewportForKeyboard();
     syncContinue();
     updateHud();
   </script>
